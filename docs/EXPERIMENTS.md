@@ -31,11 +31,11 @@ colcon build --symlink-install
 source install/setup.bash
 
 # 终端 1：启动 Gazebo（无图形桌面用 gui:=false；有桌面可设 GUI=true）
-~/start_gazebo_rl.sh
+~/scripts/start_gazebo_rl.sh
 # 等价于：ros2 launch my_four_wheel_bot gazebo.launch.py gui:=false
 
 # 终端 2：启动训练
-~/start_train_rl.sh
+~/scripts/start_train_rl.sh
 # 等价于：
 #   source /opt/ros/humble/setup.bash
 #   source ~/ros2_ws/install/setup.bash
