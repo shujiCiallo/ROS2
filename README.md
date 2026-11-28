@@ -6,11 +6,14 @@
 
 ## 快速导航
 
+> GitHub 仓库首页只会渲染根目录的 `README.md`，其余文档都在 `docs/` 目录下。
+> 点击下方链接即可查看渲染后的完整内容。
+
 | 文档 | 内容 |
 | --- | --- |
-| [BASELINE.md](BASELINE.md) | 基线定义：环境 MDP、奖励设计、训练配置、实测结果、已知问题 |
-| [EXPERIMENTS.md](EXPERIMENTS.md) | 可复现实验记录：E0 基线复现步骤、实测数据、迭代时间线、后续实验模板 |
-| [WORK_PLAN.md](WORK_PLAN.md) | 工作清单：4 周最小行动计划 + 各阶段里程碑 + 简历对齐 |
+| [docs/BASELINE.md](docs/BASELINE.md) | 基线定义：环境 MDP、奖励设计、训练配置、实测结果、已知问题 |
+| [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) | 可复现实验记录：E0 基线复现步骤、实测数据、迭代时间线、后续实验模板 |
+| [docs/WORK_PLAN.md](docs/WORK_PLAN.md) | 技术路线图：基线可复现 → C++/ROS 2 → 域随机化 → Isaac Lab → Sim2Real 各阶段里程碑 |
 | `records/tensorboard_scalars.json` | 从 event 文件导出的完整标量曲线（真实数据） |
 
 ## 目录结构
@@ -50,9 +53,9 @@ ros2 launch my_four_wheel_bot gazebo.launch.py gui:=false
 cd ~/ros2_ws && python3 src/my_four_wheel_bot/scripts/train.py
 ```
 
-完整步骤、前提与注意事项见 [EXPERIMENTS.md](EXPERIMENTS.md) 的 E0。
+完整步骤、前提与注意事项见 [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) 的 E0。
 
 ## 后续路线
 
 固化基线 → C++/ROS 2 工程化 → Gazebo 域随机化 → Isaac Lab 并行训练 → ONNX/LibTorch Sim2Real 部署。
-详见 [WORK_PLAN.md](WORK_PLAN.md)。
+详见 [docs/WORK_PLAN.md](docs/WORK_PLAN.md)。
