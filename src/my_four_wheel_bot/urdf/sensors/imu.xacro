@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<robot name="four_wheel_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+	<!-- ================== IMU ================== -->
+	<xacro:property name="imu_size" value="0.01" />
+	<xacro:property name="imu_mass" value="0.01" />
+
+	<!--
+		parent:
+		*origin:
+		name_prefix:
+		update_rate:
+		topic_name:
+		enable_noise:
+	 -->
+	<xacro:macro name="imu_sensor"
+		params="parent *origin name_prefix:=imu update_rate:=100 topic_name:=imu enable_noise:=false">
+
+		<link name="${name_prefix}_link">
+			<visual>
+				<geometry>
+					<box size="${imu_size} ${imu_size} ${imu_size}" />
+				</geometry>
+				<material name="imu_gray">
+					<color rgba="0.2 0.2 0.2 1.0" />
+				</material>
+			</visual>
+			<xacro:box_inertial x="${imu_size}" y="${imu_size}" z="${imu_size}" mass="${imu_mass}" />
+		</link>
+
+		<joint name="${name_prefix}_joint" type="fixed">
+			<parent link="${parent}" />
+			<child link="${name_prefix}_link" />
+			<xacro:insert_block name="origin" />
+		</joint>
+
+		<gazebo reference="${name_prefix}_link">
+			<sensor name="${name_prefix}_sensor" type="imu">
+				<always_on>true</always_on>
+				<update_rate>${update_rate}</update_rate>
+				<visualize>false</visualize>
+
+				<plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+					<ros>
+						<namespace>/</namespace>
+						<remapping>~/out:=${topic_name}</remapping>
+					</ros>
+					<frame_name>${name_prefix}_link</frame_name>
+					<initial_orientation_as_reference>false</initial_orientation_as_reference>
+				</plugin>
+			</sensor>
+		</gazebo>
+
+	</xacro:macro>
+
+
+</robot>

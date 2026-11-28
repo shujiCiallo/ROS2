@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# ROS 2 build artifacts
+build/
+install/
+log/
+
+# Backups and temp files
+*.bak.*
+*.bak
+*~
+.DS_Store
+
+# TensorBoard raw event logs (curves exported to records/*.json instead)
+ppo_tensorboard/
+events.out.tfevents.*
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db

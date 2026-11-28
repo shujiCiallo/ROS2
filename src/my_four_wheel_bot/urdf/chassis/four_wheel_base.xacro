@@ -1,0 +1,91 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+	<xacro:property name="base_length" value="0.40" />
+	<xacro:property name="base_width" value="0.25" />
+	<xacro:property name="base_height" value="0.10" />
+	<xacro:property name="base_mass" value="3.0" />
+
+	<xacro:property name="wheel_radius" value="0.06" />
+	<xacro:property name="wheel_width" value="0.03" />
+	<xacro:property name="wheel_mass" value="0.2" />
+	<xacro:property name="wheel_y_offset" value="0.15" /> <!-- 轮子偏外 -->
+	<xacro:property name="wheel_x_offset" value="0.15" /> <!-- 前后轴距一半 -->
+
+	<!-- 轮子宏 -->
+	<xacro:macro name="wheel" params="prefix x_reflect y_reflect">
+		<link name="${prefix}_wheel_link">
+			<visual>
+				<origin xyz="0 0 0" rpy="${pi/2} 0 0" />
+				<geometry>
+					<cylinder radius="${wheel_radius}" length="${wheel_width}" />
+				</geometry>
+				<material name="black">
+					<color rgba="0.1 0.1 0.1 1.0" />
+				</material>
+			</visual>
+			<collision>
+				<origin xyz="0 0 0" rpy="${pi/2} 0 0" />
+				<geometry>
+					<cylinder radius="${wheel_radius}" length="${wheel_width}" />
+				</geometry>
+			</collision>
+			<xacro:cylinder_inertial radius="${wheel_radius}" length="${wheel_width}"
+				mass="${wheel_mass}" />
+		</link>
+
+		<gazebo reference="${prefix}_wheel_link">
+			<material>Gazebo/Black</material>
+			<mu1>1.0</mu1>
+			<mu2>1.0</mu2>
+			<kp>1000000.0</kp>
+			<kd>1.0</kd>
+		</gazebo>
+
+		<joint name="${prefix}_wheel_joint" type="continuous">
+			<parent link="base_link" />
+			<child link="${prefix}_wheel_link" />
+			<origin
+				xyz="${x_reflect * wheel_x_offset} ${y_reflect * wheel_y_offset} ${-wheel_radius}"
+				rpy="0 0 0" />
+			<axis xyz="0 1 0" />
+			<dynamics damping="0.1" friction="0.0" />
+		</joint>
+	</xacro:macro>
+
+	<link name="base_footprint" />
+	<joint name="base_footprint_joint" type="fixed">
+		<parent link="base_footprint" />
+		<child link="base_link" />
+		<origin xyz="0 0 ${wheel_radius + base_height/2}" rpy="0 0 0" />
+	</joint>
+
+	<link name="base_link">
+		<visual>
+			<geometry>
+				<box size="${base_length} ${base_width} ${base_height}" />
+			</geometry>
+			<material name="blue">
+				<color rgba="0.2 0.3 0.9 1.0" />
+			</material>
+		</visual>
+		<collision>
+			<geometry>
+				<box size="${base_length} ${base_width} ${base_height}" />
+			</geometry>
+		</collision>
+		<xacro:box_inertial x="${base_length}" y="${base_width}" z="${base_height}"
+			mass="${base_mass}" />
+	</link>
+
+	<gazebo reference="base_link">
+		<material>Gazebo/Blue</material>
+	</gazebo>
+
+	<!-- 4轮实例化-->
+	<xacro:wheel prefix="front_left" x_reflect="1" y_reflect="1" />
+	<xacro:wheel prefix="rear_left" x_reflect="-1" y_reflect="1" />
+	<xacro:wheel prefix="front_right" x_reflect="1" y_reflect="-1" />
+	<xacro:wheel prefix="rear_right" x_reflect="-1" y_reflect="-1" />
+
+</robot>

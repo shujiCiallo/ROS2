@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<robot name="four_wheel_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+	<xacro:include filename="$(find my_four_wheel_bot)/urdf/common/inertias.xacro" />
+
+	<xacro:include filename="$(find my_four_wheel_bot)/urdf/chassis/four_wheel_base.xacro" />
+
+	<xacro:include filename="$(find my_four_wheel_bot)/urdf/sensors/lidar.xacro" />
+	<xacro:include filename="$(find my_four_wheel_bot)/urdf/sensors/imu.xacro" />
+	<xacro:include filename="$(find my_four_wheel_bot)/urdf/sensors/bumper.xacro" />
+
+	<xacro:include filename="$(find my_four_wheel_bot)/urdf/control/ros2_control.xacro" />
+
+	<xacro:imu_sensor parent="base_link"
+		name_prefix="imu"
+		update_rate="50"
+		topic_name="imu"
+		enable_noise="false">
+		<origin xyz="0.15 0 ${base_height/2 + 0.02}" rpy=" 0 0 0" />
+	</xacro:imu_sensor>
+
+	<xacro:bumper_sensor parent="base_link"
+		name_prefix="bumper"
+		topic_name="bumper">
+		<origin xyz="${base_length/2 + bumper_length/2} 0 0" rpy="0 0 0" />
+	</xacro:bumper_sensor>
+
+</robot>

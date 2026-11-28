@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<robot name="four_wheel_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+	<xacro:property name="bumper_length" value="0.02" />
+	<xacro:property name="bumper_width" value="0.02" />
+	<xacro:property name="bumper_height" value="0.02" />
+	<xacro:property name="bumper_mass" value="0.02" />
+
+	<!-- mu/kp 与轮子保持一致；minDepth 由 0.005 降到 0.001（原值相当于 2cm bumper 的 25% 穿透）；
+	     kd 提高到 10 以耗散碰撞能量。参数集中在此处，robot.urdf.xacro 不再覆盖。 -->
+	<xacro:macro name="bumper_sensor"
+		params="parent:=base_link
+		*origin
+		name_prefix:=bumper
+		topic_name:=bumper
+		mu:=1.0
+		kp:=1000000.0
+		kd:=10.0
+		min_depth:=0.001
+		max_vel:=1.0
+		update_rate:=50">
+
+		<link name="${name_prefix}_link">
+			<visual>
+				<geometry><box size="${bumper_length} ${bumper_width} ${bumper_height}" /></geometry>
+				<material name="bumper_gray"><color rgba="1.0 0.8 0.0 1.0" /></material>
+			</visual>
+			<collision>
+				<geometry><box size="${bumper_length} ${bumper_width} ${bumper_height}" /></geometry>
+			</collision>
+			<xacro:box_inertial x="${bumper_length}" y="${bumper_width}" z="${bumper_height}" mass="${bumper_mass}" />
+		</link>
+
+		<!-- 真正的 fixed joint。原先 revolute + damping=1e6/friction=1e6 的「伪固定」，
+		     配合 1.33e-6 kg.m2 的微小惯量会让 ODE 在碰撞瞬间数值发散，整车被弹飞。 -->
+		<joint name="${name_prefix}_joint" type="fixed">
+			<parent link="${parent}" />
+			<child link="${name_prefix}_link" />
+			<xacro:insert_block name="origin" />
+		</joint>
+
+		<!-- preserveFixedJoint 必须挂在 joint 上。挂在 link 上 Gazebo 11 不生效，
+		     bumper_link 会被 lump 进 base_footprint。
+		     collision 不要写显式 name：否则 URDF->SDF 会给它加 lump 前缀，
+		     导致 mu/kp/kd/minDepth 等 surface 参数全部丢失；默认名为 <link>_collision。 -->
+		<gazebo reference="${name_prefix}_joint">
+			<preserveFixedJoint>true</preserveFixedJoint>
+		</gazebo>
+
+		<gazebo reference="${name_prefix}_link">
+			<sensor name="${name_prefix}_contact" type="contact">
+				<always_on>true</always_on>
+				<update_rate>${update_rate}</update_rate>
+				<contact>
+					<collision>${name_prefix}_link_collision</collision>
+				</contact>
+				<plugin name="${name_prefix}_bumper_plugin" filename="libgazebo_ros_bumper.so">
+					<ros>
+						<namespace>/</namespace>
+						<remapping>bumper_states:=${topic_name}</remapping>
+					</ros>
+					<frame_name>${name_prefix}_link</frame_name>
+				</plugin>
+			</sensor>
+
+			<mu1>${mu}</mu1>
+			<mu2>${mu}</mu2>
+			<kp>${kp}</kp>
+			<kd>${kd}</kd>
+			<minDepth>${min_depth}</minDepth>
+			<maxVel>${max_vel}</maxVel>
+		</gazebo>
+	</xacro:macro>
+</robot>
