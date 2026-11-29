@@ -2,7 +2,7 @@
 
 > 这是后续所有对比实验（C++ 重写、域随机化、Isaac Lab 并行训练、Sim2Real 部署）的**唯一基线**。
 > 文档中的数据来自真实训练产物（TensorBoard event 文件与模型权重），不是估算。
-> 最后更新：2026-11-28
+> 最后更新：2026-11-29
 
 ---
 
@@ -157,3 +157,15 @@ model.learn(total_timesteps=300000, reset_num_timesteps=not loaded_existing)
 - 任何改动（C++ 重写、域随机化、Isaac Lab 迁移）都必须能与本基线对比。
 - 对比指标固定为：`ep_rew_mean`、收敛到 500 所需步数、`ep_len_mean`、碰撞率、fps。
 - 每次实验写入 `EXPERIMENTS.md`，附上配置、种子、曲线截图路径和结论。
+
+
+### 7.1 基线产物与种子声明（2026-11-29 补记）
+
+- **本基线无 seed**：训练时未固定 `random` / `numpy` / `torch` 种子，`utils/seed.py` 当时未接入 `train.py`。因此本基线不可逐点复现，但作为一次性冻结锚点有效。
+- **唯一冻结锚点**：后续 C++ 重写、域随机化、Isaac Lab 迁移、Sim2Real 部署都以本基线为唯一对比对象；不要为它补 seed 重跑，否则会得到一条不同的基线、破坏对比一致性。
+- **基线产物路径（不得覆盖）**：
+  - 模型：`~/ros2_ws/ppo_four_wheel_bot.zip`（201 KB，保存于 232457 步）
+  - 曲线：`~/ros2_ws/ppo_tensorboard/PPO_8/events.out.tfevents.*`
+- **当前状态**：PID 4344 为无 seed 续训，仍写上述旧路径，跑完会更新基线 zip。待其自然结束后，把 zip 与 `PPO_8/` 的 event 文件复制一份到 `records/baseline/` 做冷备份。
+- **后续实验**：从 seed=42 起，用改造后的 `scripts/train.py --seed` 与 `~/scripts/start_train_rl.sh SEED DOMAIN_ID GZ_PORT STEPS`；输出自动落到 `runs/s<seed>/`，与基线产物路径隔离，不会互相覆盖。
+- **对比口径**：与基线比较时用固定 seed 跑多次取均值±方差，不要拿单次 seed 曲线直接和基线单次曲线比。
