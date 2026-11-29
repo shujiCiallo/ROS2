@@ -11,9 +11,9 @@
 - [x] 整理 `BASELINE.md`：状态/动作/奖励/终止、场地、传感器、训练配置
 - [x] 导出真实训练曲线与模型步数 → `EXPERIMENTS.md` E0、`records/tensorboard_scalars.json`
 - [x] 归档旧 TensorBoard run（PPO_1–7），只保留基线 PPO_8
-- [ ] 固定随机种子：`train.py` 与 `GazeboEnv.reset()` 使用 seeded RNG
-- [ ] 三次不同种子复跑，报告 reward 均值 ± 方差
-- [ ] 复核 `BASELINE.md` 第 2 节 MDP 定义无遗漏
+- [x] 固定随机种子：`train.py` argparse → `set_global_seed()` → `PPO(seed=)`；`GazeboEnv.reset()` 继续使用被固定的全局 `random`（详见 `EXPERIMENTS.md` E1）
+- [ ] 三次不同种子复跑，报告 reward 均值 ± 方差 → **移至阶段 4（Isaac Lab）**：Gazebo 实时仿真抖动大、单 seed 训练数小时，多 seed 统计在 GPU 并行环境做才有意义
+- [x] 复核 `BASELINE.md` 第 2 节 MDP 定义无遗漏（2.1 状态 / 2.2 动作 / 2.3 奖励 / 2.4 终止 / 2.5 reset 随机化）
 
 ---
 

@@ -94,17 +94,24 @@ seed = None                  # ⚠ 未固定，基线已知缺陷
 
 ---
 
-## 实验 E1（待做）：固定随机种子后的可复现基线
+## 实验 E1（代码完成，真实训练待做）：固定随机种子
 
-**目标**：让 E0 能在相同种子下重现曲线，作为所有后续对比的对照。
+**目标**：让训练随机源可固定，为后续所有对比实验提供确定性基线。
 
-**改动清单**：
-- `train.py` 增加 `--seed` 参数，设置 `random.seed` / `np.random.seed` / `torch.manual_seed` / `torch.backends.cudnn.deterministic=True`。
-- `GazeboEnv.reset()` 用 `self.np_random`（Gymnasium 注入的 seeded RNG）替代全局 `random`。
-- 固定 Gazebo 物理步长与障碍物布局（已固定）。
-- 记录三次不同种子的曲线，报告均值±方差。
+**状态（2026-11-29）**：代码已实现，并通过"不启动仿真"的复现性验证（seed 42 两次随机序列完全一致、seed 43 不同）；**尚未用真实 Gazebo 训练端到端验证**。E0 基线仍为无 seed 的历史产物（见 `BASELINE.md` 7.1）。
 
-**验收**：同样种子重跑，`ep_rew_mean` 曲线在容差内重合；结果回填本文件。
+**实际改动清单**：
+- `train.py`：argparse 解析 `--seed` → `set_global_seed(args.seed)`（固定 `random` / `numpy` / `torch`）→ `PPO(..., seed=args.seed)`；输出按 seed 隔离到 `runs/s<seed>/`。
+- `utils/seed.py`：`set_global_seed()` 固定三类 RNG，开启 `torch.use_deterministic_algorithms(True)`；`PYTHONHASHSEED` 由 `start_train_rl.sh` 在进程启动前 export（进程内设置无效）。
+- `GazeboEnv.reset()`：**保持用全局 `random` 采样出生点**，因为它已被 `set_global_seed` 固定。不需要改用 `self.np_random`——那是 Gymnasium 注入的独立 RNG，改错反而断链。
+- `start_train_rl.sh`：参数化 `[SEED] [DOMAIN_ID] [GZ_PORT] [STEPS]`，修正 `1logs` 拼写错误。
+
+**验收（部分完成）**：
+- [x] 同一 seed 连续两次随机序列完全一致（离线验证，不启动仿真）
+- [ ] 真实训练端到端复现：同 seed 从零跑两次，对比 TensorBoard 曲线趋势（待做，不阻塞进入阶段 1）
+- [ ] 三次不同种子复跑，报告均值±方差 → **已移到阶段 4（Isaac Lab）**。理由：Gazebo 实时仿真 `step()` 靠 `time.sleep`、物理与话题时序抖动，多 seed 统计信息量低且单次训练数小时；Isaac Lab GPU 并行环境几分钟即可完成。
+
+**结论**：seed 链路已接通，阶段 0 的"可复现代码"部分完成；多 seed 统计推迟到并行训练阶段。
 
 ---
 
