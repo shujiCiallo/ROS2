@@ -29,7 +29,7 @@
 │       ├── gazebo_env.py        # Gymnasium 环境（41 维观测 / 2 维动作）
 │       ├── train.py             # PPO 训练入口
 │       └── bumper_brake.py      # bumper 安全制动节点
-├── docs/                        # 基线文档 / 实验记录 / 工作清单（即上面三份）
+├── docs/                        # 基线文档 / 实验记录 / 路线图（即上面三份）
 ├── records/                     # TensorBoard 标量导出
 └── tools/                       # 辅助脚本（启动 / 曲线导出）
 ```
@@ -41,7 +41,7 @@
 - **奖励**：前进(+5·max(v,0)) + 少量转弯(+0.5) − 碰撞(50) − 时间(1) − 贴墙惩罚。
 - **终止**：bumper 碰撞 或 400 步截断。
 - **结果**：ep_rew_mean 5.0 → 596（峰值 642），约 7.5 万步收敛；FPS 仅 3–7（单环境瓶颈）。
-- **已知缺陷**：未固定随机种子；`value_loss` 有波动；模型权重(232457步)与日志(336905步)不同步。
+- **基线说明**：冻结基线为无 seed 版本（`runs/s42`）；当前训练已支持 `--seed` 与 `--no-domain-rand`，`value_loss` 仍有波动。
 
 ## 复现（简要）
 
@@ -59,3 +59,25 @@ cd ~/ros2_ws && python3 src/my_four_wheel_bot/scripts/train.py
 
 固化基线 → C++/ROS 2 工程化 → Gazebo 域随机化 → Isaac Lab 并行训练 → ONNX/LibTorch Sim2Real 部署。
 详见 [docs/WORK_PLAN.md](docs/WORK_PLAN.md)。
+
+## 最近修改（2026-12-04）
+
+本轮把训练从"单一固定环境"升级为"默认域随机化 + 周期检查点 + 安全层闭环"，冻结基线保持不动。
+
+| 项 | 改动 | 文件 |
+| --- | --- | --- |
+| 域随机化 | 默认开启，每 episode 重采样 5 类参数：雷达噪声 σ(0,0.03m)+偏差(±0.04m)、电机增益(0.8~1.2)、延迟(0~2 帧)、执行噪声 σ(0,0.02)、起步速度扰动(0~0.15m/s)；观测与奖励均按扰动后的实际执行值计算 | `scripts/gazebo_env.py` |
+| 关闭开关 | `--no-domain-rand` 关闭随机化以复现旧基线；输出目录自动分流 `runs/dr_s<seed>`（开启）/ `runs/s<seed>`（关闭），不覆盖冻结基线 | `scripts/train.py` |
+| 周期检查点 | `CheckpointCallback` 每 20480 步（10×n_steps）存到 `checkpoints/`，`--ckpt-freq` 可调；与主模型分离 | `scripts/train.py` |
+| 安全层修复 | safe_controller 角速度字段 `linear.z`→`angular.z`、输出话题改 `/diff_drive_controller/cmd_vel_unstamped`、看门狗阈值 0.2s→0.5s（与底层 `cmd_vel_timeout` 对齐） | `src/safe_controller_cpp` |
+| 话题分层 | 训练动作经 remap 发到 `/rl_action`，由 safe_controller 限幅/看门狗后输出到控制器，训练脚本零改动 | `tools/start_train_rl.sh` |
+| 留出域评估 | 新脚本注入固定域参数（train/mild/hard 三档），统计 ep_rew、碰撞率、成功率，不改环境源码 | `tools/eval_holdout.py` |
+| 脚本归位 | ROS 2 脚本统一移到 `~/ros2_ws/scripts/`，`nvim-editor` 移到 `~/.local/bin/` | — |
+
+### 当前训练与对比计划
+
+- 新训练：`--seed 42 --steps 300000`，默认域随机化，输出 `runs/dr_s42/`（含 `checkpoints/`）。
+- 旧基线权重：`runs/s42/ppo_four_wheel_bot.zip`（无域随机化），作为对照组。
+- **对比前提**：第一个检查点（20480 步）出现后才有域随机化策略权重可评估。
+- 评估方式：独立 `ROS_DOMAIN_ID=43` + `GAZEBO_MASTER_URI=11346` 起第二个 Gazebo 作留出域环境，用 `eval_holdout.py --preset all` 在 mild/hard（超出训练范围的参数）上各跑 20 局，与旧基线同条件对比 ep_rew / 碰撞率 / 成功率。
+- 用法见 `python3 tools/eval_holdout.py --help`。

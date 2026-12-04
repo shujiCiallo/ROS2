@@ -21,7 +21,7 @@ from gazebo_msgs.srv import SetEntityState
 
 
 class GazeboEnv(gym.Env, Node):
-    def __init__(self):
+    def __init__(self, domain_rand=True):
         gym.Env.__init__(self)
         Node.__init__(self, 'gazebo_env')
         self.declare_parameter('odom_topic', '/diff_drive_controller/odom')
@@ -33,6 +33,26 @@ class GazeboEnv(gym.Env, Node):
         self.step_duration = 0.1
         self.lidar_max = 10.0
         self.near_obstacle_dist = 0.3
+
+        # ===== 域随机化（Domain Randomization）=====
+        # 默认开启：每个 episode 重新采样一套参数，让策略见到多种物理/传感器条件。
+        # 传 domain_rand=False 可关闭，此时代码路径与旧版一致，用于复现冻结基线。
+        self.domain_rand = bool(domain_rand)
+        self.dr_lidar_sigma = (0.0, 0.03)    # 每 episode 雷达测距噪声 sigma（米）
+        self.dr_lidar_bias = (-0.04, 0.04)   # 每 episode 固定测距偏差（米）
+        self.dr_gain = (0.8, 1.2)            # 每 episode 电机增益（线/角独立采样）
+        self.dr_delay = (0, 2)               # 每 episode 控制延迟帧数（0.1s/帧）
+        self.dr_act_noise = (0.0, 0.02)      # 每 episode 执行噪声 sigma
+        self.dr_push = (0.0, 0.15)           # reset 初始速度扰动（米/秒）
+        # 未开启随机化时的中性值，保证关闭路径行为不变
+        self._lidar_sigma = 0.0
+        self._lidar_bias = 0.0
+        self._gain_v = 1.0
+        self._gain_w = 1.0
+        self._act_noise = 0.0
+        self._delay_frames = 0
+        self._push = 0.0
+        self._cmd_history = []
 
         # ===== 动作空间 [v, w] =====
         self.action_space = spaces.Box(
@@ -141,6 +161,51 @@ class GazeboEnv(gym.Env, Node):
             self._model_pose = (pos.x, pos.y, yaw)
             self._model_pose_stamp = time.time()
 
+    # ---------- 域随机化内部方法 ----------
+    def _sample_domain(self):
+        """每个 episode 开始时采样一套新参数。
+
+        使用 Gymnasium 的 self.np_random（由 reset(seed=...) 播种），
+        因此给定 seed 后整条随机化序列可复现，且不污染 numpy 全局 RNG。
+        """
+        r = self.np_random
+        self._lidar_sigma = float(r.uniform(*self.dr_lidar_sigma))
+        self._lidar_bias = float(r.uniform(*self.dr_lidar_bias))
+        self._gain_v = float(r.uniform(*self.dr_gain))
+        self._gain_w = float(r.uniform(*self.dr_gain))
+        self._act_noise = float(r.uniform(*self.dr_act_noise))
+        self._delay_frames = int(r.integers(self.dr_delay[0], self.dr_delay[1] + 1))
+        self._push = float(r.uniform(*self.dr_push))
+
+    def _domain_info(self):
+        """把本 episode 的随机化参数放进 info，便于日志核对与可视化。"""
+        return {
+            'lidar_sigma': round(self._lidar_sigma, 4),
+            'lidar_bias': round(self._lidar_bias, 4),
+            'gain_v': round(self._gain_v, 4),
+            'gain_w': round(self._gain_w, 4),
+            'act_noise': round(self._act_noise, 4),
+            'delay_frames': self._delay_frames,
+            'push': round(self._push, 4),
+        }
+
+    def _apply_action_randomization(self, v, w):
+        """把策略原始动作变成实际送达底盘的动作。
+
+        增益/噪声/延迟都作用在这里，奖励也用变换后的 v_eff/w_eff 计算，
+        保证"策略得到的反馈"与"底盘实际收到的指令"因果一致。
+        """
+        v_eff = v * self._gain_v + float(self.np_random.normal(0.0, self._act_noise))
+        w_eff = w * self._gain_w + float(self.np_random.normal(0.0, self._act_noise))
+        self._cmd_history.append((v_eff, w_eff))
+        if len(self._cmd_history) > self._delay_frames:
+            v_eff, w_eff = self._cmd_history.pop(0)
+        else:
+            # 延迟未满：这一步发出停止指令（模拟通信排队）
+            v_eff, w_eff = 0.0, 0.0
+        return (float(np.clip(v_eff, -0.5, 0.5)),
+                float(np.clip(w_eff, -1.5, 1.5)))
+
     # ---------- Gymnasium 接口 ----------
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
@@ -157,6 +222,14 @@ class GazeboEnv(gym.Env, Node):
         req.state.twist.angular.z = 0.0
 
         self.current_step = 0
+        self._cmd_history.clear()
+        if self.domain_rand:
+            self._sample_domain()
+            # 初始速度不为零：让每个 episode 的起步条件也不同
+            req.state.twist.linear.x = float(
+                self.np_random.uniform(-self._push, self._push))
+            req.state.twist.angular.z = float(
+                self.np_random.uniform(-self._push, self._push)) * 2.0
 
         future = self.set_state_client.call_async(req)
         deadline = time.time() + 2.0
@@ -188,15 +261,19 @@ class GazeboEnv(gym.Env, Node):
         with self._lock:
             self._bumper_hit = False
 
-        return self._get_obs(), {}
+        info = {'domain': self._domain_info()} if self.domain_rand else {}
+        return self._get_obs(), info
 
     def step(self, action):
         v = float(np.clip(action[0], -0.5, 0.5))
         w = float(np.clip(action[1], -1.5, 1.5))
+        # 随机化只作用在"实际送达底盘"的指令上；关闭时 v_eff/w_eff 就是原值
+        v_eff, w_eff = (self._apply_action_randomization(v, w)
+                        if self.domain_rand else (v, w))
 
         cmd = Twist()
-        cmd.linear.x = v
-        cmd.angular.z = w
+        cmd.linear.x = v_eff
+        cmd.angular.z = w_eff
         self.cmd_pub.publish(cmd)
 
         time.sleep(self.step_duration)
@@ -206,9 +283,10 @@ class GazeboEnv(gym.Env, Node):
         truncated = self.current_step >= self.max_episode_steps
 
         obs = self._get_obs()
-        reward, done = self._compute_reward(v, w)
+        reward, done = self._compute_reward(v_eff, w_eff)
 
-        return obs, reward, done, truncated, {}
+        info = {'domain': self._domain_info()} if self.domain_rand else {}
+        return obs, reward, done, truncated, info
 
     def _get_obs(self):
         with self._lock:
@@ -218,6 +296,11 @@ class GazeboEnv(gym.Env, Node):
 
         ranges = np.array(scan.ranges, dtype=np.float32)
         ranges = np.nan_to_num(ranges, nan=self.lidar_max, posinf=self.lidar_max, neginf=0.1)
+        if self.domain_rand:
+            # sigma 每步随机（电子噪声），bias 每 episode 固定（标定偏差）
+            ranges = (ranges
+                      + self.np_random.normal(0.0, self._lidar_sigma, size=ranges.shape)
+                      + self._lidar_bias).astype(np.float32)
         ranges = np.clip(ranges, 0.1, self.lidar_max)
 
         bins = np.array_split(ranges, self.num_lidar_bins)
