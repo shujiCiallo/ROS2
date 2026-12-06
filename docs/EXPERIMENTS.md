@@ -162,6 +162,26 @@ seed = None                  # ⚠ 未固定，基线已知缺陷
 
 ---
 
+## 阶段 C 验证记录：TF2 + rosbag2 碰撞复盘（2026-12-06）
+
+- 目标：验证 TF2 坐标树 + rosbag2 回放能否支撑"碰撞复盘"——即调 RL 观测问题时，能直接看到传感器数据，而不是靠日志猜。
+- **关键发现**：TF 树不需要从零建。`gazebo.launch.py` 里的 `robot_state_publisher` 已自动发布静态关节变换；真实树为 `odom → base_footprint → base_link → laser_link / imu_link / bumper_link + 4 个轮子`。`/scan` 的 `frame_id = laser_link`，里程计话题是 `/diff_drive_controller/odom`。
+- 方法：在练习沙盒 domain44 录制一次撞墙 episode（`~/bags/collision_demo`，12.4 s / 1945 条消息 / 5 话题），在独立 domain45 循环回放（避开真实 Gazebo 同名话题干扰）。写了 `analyze_bag_replay.py` 从 bag 直接提取验收数据，无需 rviz2 / GUI。
+
+- **验收结果**：
+
+| 验收项 | 结果 |
+| --- | --- |
+| 雷达是否提前看到墙 | 是。碰撞前正前方持续 0.350 m，碰撞瞬间 0.219 m（雷达量程 0.1–10 m / 360 束）。学到了信号但没避让——发的是固定速度直顶 |
+| TF 链各跳发布者 | `/tf_static`（robot_state_publisher）：base_footprint→base_link→laser/imu/bumper；`/tf`（gazebo/diff_drive_controller）：odom→base_footprint + 4 轮 |
+| bag 是否可复现 | 是。时间戳 0 次倒序，`ros2 bag play` 按记录时间戳原样重放；前提是回放时不要让真实 Gazebo 同时发布同名话题 |
+
+- **踩坑与修复**：rviz2 回放"没反应"的根因是默认配置 `~/.rviz2/default.rviz` 只有 Grid/TF/RobotModel、**没有 LaserScan 显示项**，且 bag 未录 `/robot_description` 导致 RobotModel 空白，加上 bag 仅 12 s 播完即止。解决：生成 `replay.rviz`（加 LaserScan 订阅 `/scan`、`Fixed Frame: odom`、禁用 RobotModel），并在独立 domain 循环播放。
+- 结论：阶段 C 核心两项（TF2 + rosbag2）验收通过，调试能力从"猜日志"升级为"看数据"。剩余 QoS 实测与 lifecycle 节点改造暂缓（QoS 已有现成教材：回放时的 `/tf` 混合 QoS 告警）。
+- 是否可作为新基线：不适用（工具链验证，非策略实验）。
+
+---
+
 ## 实验记录模板
 
 新实验请复制下面这块：
